@@ -1,7 +1,6 @@
 const LINKS = [
   { href: "#avance", label: "Avance" },
   { href: "#cuenta", label: "Cuenta" },
-  { href: "#rifas", label: "Rifas" },
   { href: "#cuota", label: "Cuota" },
   { href: "#plantel-cuota", label: "Plantel" },
   { href: "#parcelas", label: "Parcelas" },

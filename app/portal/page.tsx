@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -69,7 +68,6 @@ export default async function PortalPage() {
     campana,
     { data: cuotas },
     { data: parcelas },
-    { data: rifasRaw },
     { data: cuotaEstadoRaw, error: cuotaEstadoError },
   ] = await Promise.all([
     loadCampanaPublica(),
@@ -83,13 +81,6 @@ export default async function PortalPage() {
       .select("id, nombre_apellido, precio, created_at")
       .eq("jugadora_id", jugadoraId)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("rifas")
-      .select(
-        "id, nombre_apellido, cantidad, moneda, fecha, campana_id, rifas_campanas(nombre, precio_unitario), rifas_pagos(monto)",
-      )
-      .eq("jugadora_id", jugadoraId)
-      .order("fecha", { ascending: false }),
     supabase.rpc("get_portal_cuota_estado"),
   ])
 
@@ -123,40 +114,7 @@ export default async function PortalPage() {
     ultima_fecha: r.ultima_fecha,
   }))
 
-  const rifas = (rifasRaw ?? []).map((r) => {
-    const campanaRifa = asOne(
-      r.rifas_campanas as
-        | { nombre: string; precio_unitario: number | null }
-        | { nombre: string; precio_unitario: number | null }[]
-        | null,
-    )
-    const pagos = (r.rifas_pagos as { monto: number }[] | null | undefined) ?? []
-    const pagado = pagos.reduce((sum, p) => sum + Number(p.monto || 0), 0)
-    const precio = campanaRifa?.precio_unitario != null ? Number(campanaRifa.precio_unitario) : null
-    const esperado =
-      precio != null && Number.isFinite(precio)
-        ? precio * (Number(r.cantidad) || 0)
-        : null
-    const deuda =
-      esperado != null ? Math.max(0, esperado - pagado) : null
-    return {
-      id: r.id,
-      campanaNombre: campanaRifa?.nombre ?? "Rifa",
-      cantidad: Number(r.cantidad) || 0,
-      moneda: r.moneda as string,
-      fecha: r.fecha as string,
-      pagado,
-      esperado,
-      deuda,
-      precio,
-    }
-  })
-
-  const totalPagadoRifas = rifas.reduce((s, r) => s + r.pagado, 0)
-  const totalDeudaRifas = rifas.reduce((s, r) => s + (r.deuda ?? 0), 0)
-  const hayDeudaCalculable = rifas.some((r) => r.deuda != null)
   const pagoCuotaPropia = (cuotas ?? []).length > 0
-  const rifasConDeuda = rifas.filter((r) => r.esperado != null)
 
   return (
     <div className="flex flex-col">
@@ -191,101 +149,6 @@ export default async function PortalPage() {
                 <p className="text-muted-foreground">División</p>
                 <p className="font-medium text-foreground">{divisionNombre}</p>
               </div>
-            </CardContent>
-          </Card>
-        </section>
-
-        <hr className="border-border" />
-
-        <section id="rifas" className="scroll-mt-14 space-y-3">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground sm:text-xl">Rifas</h2>
-            <p className="text-sm text-muted-foreground">
-              Deuda e historial a tu nombre.
-            </p>
-          </div>
-
-          {hayDeudaCalculable ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Card>
-                <CardHeader className="p-3 pb-2 sm:p-6 sm:pb-2">
-                  <CardDescription>Pagado</CardDescription>
-                  <CardTitle className="text-xl tabular-nums sm:text-2xl">
-                    {totalPagadoRifas.toLocaleString("es-AR")}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-              <Card>
-                <CardHeader className="p-3 pb-2 sm:p-6 sm:pb-2">
-                  <CardDescription>Deuda</CardDescription>
-                  <CardTitle className="text-xl tabular-nums sm:text-2xl">
-                    {totalDeudaRifas.toLocaleString("es-AR")}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-            </div>
-          ) : null}
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Deuda por campaña</CardTitle>
-              <CardDescription>
-                Cantidad × precio − pagos (si la campaña tiene precio).
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {rifasConDeuda.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Sin deuda calculable todavía.
-                </p>
-              ) : (
-                <ul className="divide-y rounded-lg border">
-                  {rifasConDeuda.map((r) => (
-                    <li key={r.id} className="space-y-1 px-3 py-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-medium text-foreground">{r.campanaNombre}</p>
-                        <p className="shrink-0 text-sm font-semibold tabular-nums text-foreground">
-                          Falta {moneyLabel(r.moneda, r.deuda ?? 0)}
-                        </p>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {r.cantidad} rifas · esperado {moneyLabel(r.moneda, r.esperado ?? 0)} ·
-                        pagado {moneyLabel(r.moneda, r.pagado)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Historial</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {rifas.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Sin rifas vinculadas.</p>
-              ) : (
-                <ul className="divide-y rounded-lg border">
-                  {rifas.map((r) => (
-                    <li
-                      key={`h-${r.id}`}
-                      className="flex items-center justify-between gap-3 px-3 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-foreground">{r.campanaNombre}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatFecha(r.fecha)} · {r.cantidad} rifas
-                        </p>
-                      </div>
-                      <p className="shrink-0 text-sm font-medium tabular-nums">
-                        {moneyLabel(r.moneda, r.pagado)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </CardContent>
           </Card>
         </section>
